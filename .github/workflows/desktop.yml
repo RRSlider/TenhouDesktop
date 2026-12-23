@@ -1,0 +1,57 @@
+name: Build desktop downloads
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libegl1 libxkbcommon-x11-0 libxcb-cursor0 libnss3 libasound2t64 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xinerama0 libxcb-render-util0 libxcb-image0
+      - shell: bash
+        run: |
+          set -eu
+          python -m pip install -r requirements.txt pyinstaller==6.22.3
+          python -m pip check
+          python -c "from PyQt6.QtWebEngineWidgets import QWebEngineView"
+          node --check welcome4.js
+          python -m PyInstaller --noconfirm --windowed --onedir --name TenhouDesktop --add-data "welcome4.js:." tenhou.py
+          mv dist/TenhouDesktop TenhouDesktop
+          test -s TenhouDesktop/_internal/welcome4.js
+          find TenhouDesktop -iname 'QtWebEngineProcess*' | grep -i QtWebEngineProcess
+          python -m pip freeze > TenhouDesktop/versions.txt
+          python -c "import importlib.metadata as m, pathlib as p, shutil; [shutil.copy2(d.locate_file(f),p.Path('TenhouDesktop')/(d.name+'-'+f.name)) for d in m.distributions() for f in d.files or [] if f.name.lower().startswith(('license','copying')) and '.dist-info' in str(f)]"
+          cp README.md requirements.txt tenhou.py welcome4.js TenhouDesktop/
+      - name: Archive and test
+        shell: bash
+        run: |
+          set -eu
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            test -s TenhouDesktop/TenhouDesktop.exe
+            7z a -tzip TenhouDesktop-Windows-x64.zip TenhouDesktop
+            7z t TenhouDesktop-Windows-x64.zip
+          else
+            test -x TenhouDesktop/TenhouDesktop
+            tar czf TenhouDesktop-Linux-x86_64.tar.gz TenhouDesktop
+            tar tzf TenhouDesktop-Linux-x86_64.tar.gz >/dev/null
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: TenhouDesktop-${{ runner.os }}
+          path: |
+            TenhouDesktop-*.zip
+            TenhouDesktop-*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
