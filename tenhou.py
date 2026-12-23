@@ -1,5 +1,5 @@
 from pathlib import Path
-from PyQt6.QtCore import Qt,QUrl,QTimer,QPoint
+from PyQt6.QtCore import Qt,QUrl,QTimer,QPoint,QSettings
 from PyQt6.QtGui import QIcon,QColor,QShortcut,QKeySequence
 from PyQt6.QtWidgets import QApplication,QWidget,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QMessageBox
 from PyQt6.QtWebEngineWidgets import QWebEngineView
@@ -23,6 +23,10 @@ class Window(QWidget):
         self.setWindowTitle("Tenhou · Riichi Mahjong")
         self.resize(1240,935)
         self.setMinimumSize(640,500)
+        self.settings=QSettings("RRSlider","TenhouDesktop")
+        geometry=self.settings.value("geometry")
+        if geometry:
+            self.restoreGeometry(geometry)
         self.setStyleSheet('''
         QWidget { background:#101326;color:#efeefe; }
         QLabel#logo {font: bold 22px "Noto Serif CJK JP";}
@@ -36,7 +40,11 @@ class Window(QWidget):
         for name,text in (("seal","天鳳"),("logo","Tenhou"),("sub","ONLINE RIICHI")):
             lab=QLabel(text);lab.setObjectName(name);bar.addWidget(lab)
         bar.addStretch()
-        bar.addWidget(QLabel("Desktop4K"))
+        self.status=QLabel()
+        bar.addWidget(self.status)
+        self.manual=QPushButton("Manual login")
+        self.manual.clicked.connect(self.reveal)
+        bar.addWidget(self.manual)
         self.toggle=QPushButton("Full screen   F11")
         self.toggle.clicked.connect(self.full)
         bar.addWidget(self.toggle)
@@ -50,38 +58,38 @@ class Window(QWidget):
         self.clock=QTimer(self);self.clock.timeout.connect(self.inspect)
         self.limit=QTimer(self);self.limit.setSingleShot(True);self.limit.timeout.connect(self.failed)
         self.keys=[]
-        for key,fun in [('F11',self.full),('Ctrl+R',self.start)]:
+        for key,fun in [('F11',self.full),('Ctrl+R',self.reload_confirmed)]:
             k=QShortcut(QKeySequence(key),self);k.activated.connect(fun);self.keys.append(k)
         self.start()
     def full(self):
         if self.isFullScreen(): self.showNormal();self.toggle.setText("Full screen   F11")
         else: self.showFullScreen();self.toggle.setText("Window   F11")
-    def failed(self):
-        self.done=True
-        self.clock.stop()
-        self.hide()
-        self.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen,False)
-        self.view.hide()
+    def reload_confirmed(self):
         options=QMessageBox.StandardButton
-        choice=QMessageBox.warning(None,"Tenhou","The login screen didn’t load.",options.Retry | options.Close)
-        if choice==options.Retry:
+        if QMessageBox.question(self,"Tenhou","Reload Tenhou? This may interrupt your match.",
+                                options.Yes | options.No,options.No)==options.Yes:
             self.start()
-        else:
-            app.quit()
-    def start(self):
-        self.done=False; self.clicked=False; self.pending=False
-        self.hide()
-        self.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen,True)
 
-        self.view.show()
-        self.layout().activate()
+    def failed(self):
+        self.reveal()
+        self.status.setText("Check connection · Ctrl+R to retry")
+
+    def start(self):
+        self.attempt=getattr(self,"attempt",0)+1
+        self.done=False; self.clicked=False; self.pending=False
+        self.status.setText("Connecting…")
+        self.manual.show()
         self.show()
-        self.page.setVisible(True)
-        self.view.setUrl(url);self.clock.start(200);self.limit.start(35000)
+        self.view.setUrl(url)
+        self.clock.start(200)
+        self.limit.start(35000)
+
     def inspect(self):
         if self.pending or self.page.url()!=url: return
         self.pending=True
-        self.page.runJavaScript(probe,QWebEngineScript.ScriptWorldId.ApplicationWorld.value,self.result)
+        attempt=self.attempt
+        self.page.runJavaScript(probe,QWebEngineScript.ScriptWorldId.ApplicationWorld.value,
+                                lambda state:self.result(state) if attempt==self.attempt else None)
     def result(self,state):
         self.pending=False
         if self.done or self.page.url()!=url: return
@@ -93,12 +101,14 @@ class Window(QWidget):
         self.done=True
         self.clock.stop()
         self.limit.stop()
-        self.hide()
-        self.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen,False)
-        self.show()
+        self.manual.hide()
+        self.status.setText("")
+
         self.view.setFocus()
     def closeEvent(self,event):
         self.done=True;self.clock.stop();self.limit.stop()
+        if not self.isFullScreen():
+            self.settings.setValue("geometry",self.saveGeometry())
         self.page.deleteLater()
         super().closeEvent(event)
 window=Window()

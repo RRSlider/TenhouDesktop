@@ -10,7 +10,7 @@ Extract the entire archive. Keep the _internal directory next to the executable.
 - **Windows x64** — Open TenhouDesktop.exe.
 - **Linux x86-64** — Run `./TenhouDesktop` from the extracted folder. Built on Ubuntu 24.04. Qt WebEngine requires a graphical desktop and standard system libraries including NSS, ALSA and XCB.
 
-F11 toggles fullscreen. Ctrl+R reloads the page and may interrupt a match. The launcher tries to dismiss the initial welcome screen. You choose how to sign in.
+F11 toggles fullscreen. Ctrl+R asks before reloading. The window opens immediately and remembers its last windowed size and position. Choose **Manual login** to stop automation and use the website directly. After 35 seconds the launcher leaves the page open for manual recovery. The launcher tries to dismiss the initial welcome screen. You choose how to sign in.
 
 ## What the launcher adds
 
