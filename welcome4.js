@@ -1,5 +1,55 @@
 (() => {
  if(location.origin!=="https://tenhou.net" || location.pathname!=="/4/") return "other";
+ // Paint a reflected copy of the site's own background behind its fixed
+ // 4:3 layers. Never scale the board, canvases, text or pointer coordinates.
+ if(document.body && !document.getElementById("tenhou-desktop-margins")){
+   const sheet=document.createElement("style");
+   sheet.id="tenhou-desktop-margins";
+   sheet.textContent='body::before{content:"";position:fixed;inset:0;pointer-events:none;background-repeat:repeat;display:none}';
+   document.head.append(sheet);
+   const paint=sheet.sheet?.cssRules[0]?.style;
+   if(paint){
+     let layer,frame;
+     const schedule=()=>{
+       if(!frame) frame=requestAnimationFrame(update);
+     };
+     const changes=new MutationObserver(schedule);
+     const size=new ResizeObserver(schedule);
+     function update(){
+       frame=0;
+       const current=document.querySelector("body > div.nosel");
+       if(current!==layer){
+         changes.disconnect();
+         size.disconnect();
+         layer=current;
+         if(layer){
+           changes.observe(layer,{attributes:true,attributeFilter:["style","class"]});
+           size.observe(layer);
+         }
+       }
+       if(!layer){paint.display="none";return}
+       const rect=layer.getBoundingClientRect(),style=getComputedStyle(layer);
+       // A canvas can temporarily replace the background during scene changes.
+       const image=style.backgroundImage==="none" ? paint.backgroundImage : style.backgroundImage;
+       if(style.position!=="fixed" || !image || image==="none" || !rect.height ||
+          Math.abs(rect.width/rect.height-4/3)>0.02){
+         paint.display="none";
+         return;
+       }
+       const wide=innerWidth-rect.width>=innerHeight-rect.height;
+       const x=wide ? innerWidth-rect.right : rect.left;
+       const y=wide ? rect.top : innerHeight-rect.bottom;
+       paint.backgroundImage=image;
+       paint.backgroundSize=rect.width+"px "+rect.height+"px";
+       paint.backgroundPosition=x+"px "+y+"px";
+       paint.transform=wide ? "scaleX(-1)" : "scaleY(-1)";
+       paint.display="block";
+     }
+     new MutationObserver(schedule).observe(document.body,{childList:true});
+     window.addEventListener("resize",schedule);
+     update();
+   }
+ }
  const visible=e=>e.offsetWidth && e.offsetHeight && getComputedStyle(e).visibility==="visible";
  const buttons=[...document.querySelectorAll("button.btn")].filter(visible);
  const button=label=>buttons.find(b=>b.innerText.trim()===label);
